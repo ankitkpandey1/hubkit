@@ -163,7 +163,7 @@ Estimates and the slowness check (hub-internal, see architecture).
 ### `[learn]`
 | Key | Default | Meaning |
 |---|---|---|
-| `overlay_max_lines` | `200` | `learn.py promote` is refused at or over this many overlay lines; `hubkit doctor` prints the count. |
+| `overlay_max_lines` | `200` | `learn.py promote` is refused when it would take the overlay past this many lines; `hubkit doctor` prints the count and says OVER THE CAP only past it (exactly this many is within budget). |
 
 ### `[guards]` (warn-only pre-tool checks)
 | Key | Default | Meaning |
@@ -203,7 +203,7 @@ Estimates and the slowness check (hub-internal, see architecture).
 | `queued_wait_min` | `60` | Work queued "after X" gets no review clock until this long after the ask (or until a review shows). |
 | `reply_window_min` | `60` | A hub reply to a peer who wrote this recently is not an ask. |
 | `repo` | `""` | `owner/name`; a bare `#N` resolves against it so `gh` can read the PR. |
-| `repo_aliases` | `{}` | Table of alias to `owner/name`. `<alias> 123`, `<alias>#123` and `owner/name#123` name the PR in that repo instead of the default `repo`. |
+| `repo_aliases` | `{}` | Table of alias to `owner/name`. `<alias> 123`, `<alias>#123` and `owner/name#123` name the PR in that repo instead of the default `repo`. So does `<repo-name> #123` when a tracked PR already names that repo (no alias needed). |
 | `owner_logins` | `{}` | Map of owner name to GitHub login, for peers who author PRs. |
 | `reviewer_logins` | `[]` | Logins whose review counts. Empty means any non-author review. |
 | `skip_briefs` | `["mep watch", "inbox watch"]` | Briefs containing one of these are standing watchers, never routed work. |

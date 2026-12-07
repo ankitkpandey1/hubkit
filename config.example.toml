@@ -139,7 +139,7 @@ restore_window_min = 30
 never_downgrade = ["verdict", "ci", "merge-state"]   # checks against relaying false verdicts: never downgrade themselves
 
 [learn]
-overlay_max_lines = 200       # learn.py promote is refused at or over this many overlay lines
+overlay_max_lines = 200       # learn.py promote is refused past this many overlay lines; doctor flags only above it
 
 [guards]
 # Warn-only pre-tool checks for work nobody asked for. A ticket-creating command is warned unless a recent typed prompt asks for it:

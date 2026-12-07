@@ -2,6 +2,13 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+- A PR named as `<repo-name> #N` (a repo a tracked PR already names) is keyed to that repo, not read as `#N` in the default `routed.repo`: a merged PR with the same number in another repo no longer reports a routed review as MERGED.
+- Standing-rule and queue-advance alert keys carry `owner/repo#N`, so one repo's alert no longer silences the same number in another repo.
+- `hubkit doctor` flags the overlay as OVER THE CAP only past `learn.overlay_max_lines`; exactly the cap is within budget and is reported as "at the cap".
+
 ## [0.6.0] - 2026-11-25
 
 Brings in everything the live hub had that the public package lacked, so a switch-over loses nothing. One implementation each where task tracking and priority tracking overlapped: `tasks.py` owns tasks; `priority.py` and `checkup.py` keep only the non-task rows.

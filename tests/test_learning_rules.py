@@ -89,3 +89,15 @@ def test_many_regressed_classes_take_four_lines_of_the_status_block(env):
     env.run("tick", "--no-notify")
     out = env.run("status").stdout
     assert out.count("hubkit REGRESSED") == 4 and "3 more rules did not hold" in out
+
+
+def test_doctor_calls_the_overlay_over_the_cap_only_past_the_cap_not_at_it(env):
+    ov = env.root / "overlay.md"
+    ov.write_text("".join(f"- rule {n}\n" for n in range(200)))
+    at = env.run("doctor").stdout
+    assert "overlay: 200 lines of 200 (at the cap" in at and "OVER THE CAP" not in at  # 200 lines is the budget, not a breach
+    ov.write_text("".join(f"- rule {n}\n" for n in range(201)))
+    assert "overlay: 201 lines of 200 (OVER THE CAP" in env.run("doctor").stdout
+    ov.write_text("".join(f"- rule {n}\n" for n in range(199)))
+    below = env.run("doctor").stdout
+    assert "overlay: 199 lines of 200\n" in below
