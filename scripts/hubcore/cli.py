@@ -347,7 +347,8 @@ def cmd_doctor(a, cfg: dict) -> int:
     ov = learnings.overlay_path(cfg)
     n_ov = len(ov.read_text(encoding="utf-8", errors="replace").splitlines()) if ov.exists() else 0
     cap_ov = int(cfg["learn"]["overlay_max_lines"])
-    print(f"overlay: {n_ov} lines of {cap_ov}" + (" (AT OR OVER THE CAP: merge or drop rules before promoting more)" if n_ov >= cap_ov else ""))
+    over = " (OVER THE CAP: merge or drop rules until it is back to the cap)" if n_ov > cap_ov else " (at the cap: within budget, but promote is refused until a rule is merged or dropped)" if n_ov == cap_ov else ""
+    print(f"overlay: {n_ov} lines of {cap_ov}{over}")
     hits = sum(count_hits_text(p.read_text(encoding="utf-8", errors="replace")) for p in sd.rglob("*.jsonl"))
     print(f"secret-shaped strings in state (count only): {hits}")
     problems += hits

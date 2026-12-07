@@ -245,7 +245,7 @@ def tick(cfg: dict, orders: Orders, now: float) -> list[dict]:
             what = f"{who[0]} approved {url} at {sha[:7]}"
             line = _fire(cfg, r, f"{r['id']}:{url}@{sha}", what, url, _approved_cmd(cfg, r, url, sha, info.get("ci", "none")), now, False)
             if line:
-                out.append({"key": f"{r['id']}:standing:{routed.pr_num(url)}:{sha[:8]}", "msg": line})
+                out.append({"key": f"{r['id']}:standing:{routed.pr_key(url)}:{sha[:8]}", "msg": line})
     return out
 
 

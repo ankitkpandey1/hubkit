@@ -710,6 +710,11 @@ REVERTS = [
     ('task: non-task rows 30 min', 'hubcore/checkup.py', 'return float(cfg.get("checkup", {}).get("interval_min", EVERY_MIN))', 'return 15.0', 'tests/test_tasks.py::test_non_task_rows_keep_the_30_minute_clock'),
     ('task: legacy items not gated', 'hubcore/tasks.py', 'if i.get("task") and not i.get("held")]', 'if not i.get("held")]', 'tests/test_tasks.py::test_a_legacy_priority_item_alone_does_not_hold_the_stop_as_a_task'),
     ('inbound scan: nothing new writes nothing', 'hubcore/inbound.py', '        if fresh:  # a scan that finds nothing new writes nothing: a read-only tick must not create work.json\n            status.work_save(sd, items)', '        status.work_save(sd, items)', 'tests/test_reviewdebt.py::test_a_pr_the_user_reviewed_whose_head_moved_is_debt_in_mine_digest_and_one_alert'),
+    ('repo name before a number keys that repo', 'hubcore/routed.py', '        for name, repo in _known_repos(cfg).items():', '        for name, repo in {}.items():', 'tests/test_cross_repo.py::test_a_repo_name_before_a_number_keys_the_pr_to_that_repo_not_the_default_repo'),
+    ('repo name before a number: the other repo merged does not close the review', 'hubcore/routed.py', '        for name, repo in _known_repos(cfg).items():', '        for name, repo in {}.items():', 'tests/test_cross_repo.py::test_a_merged_pr_with_the_same_number_in_another_repo_does_not_close_the_routed_review'),
+    ('standing alert key holds repo and number', 'hubcore/standrules.py', 'routed.pr_key(url)}:{sha[:8]}', 'routed.pr_num(url)}:{sha[:8]}', 'tests/test_cross_repo.py::test_the_standing_alert_of_one_repo_does_not_silence_the_same_number_in_another_repo'),
+    ('queue advance alert key holds repo and number', 'hubcore/routed.py', 'queue_advanced:{pr_key(done)}', 'queue_advanced:{pr_num(done)}', 'tests/test_cross_repo.py::test_a_queue_advance_alert_for_one_repo_does_not_silence_the_same_number_in_another_repo'),
+    ('doctor flags the overlay only past the cap', 'hubcore/cli.py', 'if n_ov > cap_ov else', 'if n_ov >= cap_ov else', 'tests/test_learning_rules.py::test_doctor_calls_the_overlay_over_the_cap_only_past_the_cap_not_at_it'),
 ]
 
 

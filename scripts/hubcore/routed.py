@@ -332,6 +332,21 @@ def covers(xs: list[str], ys: list[str]) -> bool:
 REPO_REF = re.compile(r"(?<![\w/.-])([\w.-]+/[\w.-]+)#(\d{2,6})\b")
 
 
+def _known_repos(cfg: dict) -> dict[str, str]:
+    """Short repo name -> owner/repo for every repo a tracked PR URL names, so `name #N` is keyed by its own repo.
+    A short name that two tracked repos share is left out: it would guess."""
+    try:
+        rows = work_load(store.state(cfg))
+    except OSError, ValueError, store.StateError:
+        return {}
+    found: dict[str, set[str]] = {}
+    for u in (u for i in rows for u in [*i.get("prs", []), *i.get("queue", [])] if str(u).startswith("http")):
+        parts = str(u).split("/")
+        if len(parts) >= 7:
+            found.setdefault(parts[4].lower(), set()).add(f"{parts[3]}/{parts[4]}".lower())
+    return {name: next(iter(repos)) for name, repos in found.items() if len(repos) == 1}
+
+
 def _repo_refs(cfg: dict, text: str) -> tuple[list[str], str]:
     """PRs named with their repo: `owner/repo#N`, or `<alias> N` / `<alias>#N` / `<alias> PR N` for a configured
     `routed.repo_aliases` entry (alias -> owner/repo). Returns the URLs and the text with those spans removed, so
@@ -355,6 +370,9 @@ def _repo_refs(cfg: dict, text: str) -> tuple[list[str], str]:
             repl(repo),
             text,
         )
+    if "#" in text or re.search(r"(?i)\bpr\b", text):  # the tracked-repo scan reads the work file: only when a number could follow a name
+        for name, repo in _known_repos(cfg).items():  # `other #515` is that repo's PR, not the default repo's #515
+            text = re.sub(rf"(?i)(?<![\w/.-]){re.escape(name)}(?:\s*#|\s+pr\s*#?\s*)(\d{{2,6}})\b", repl(repo), text)
     return list(dict.fromkeys(out)), text
 
 
@@ -1339,7 +1357,7 @@ def _advance(cfg: dict, item: dict, det: dict, now: float) -> dict:
         now,
     )
     return {
-        "key": f"{item['id']}:queue_advanced:{pr_num(done)}",
+        "key": f"{item['id']}:queue_advanced:{pr_key(done)}",
         "msg": (
             f"{item['id']} to {item['owner']}: {_pr_no(done)} {det['state']} at {det['commit'][:7]}; the clock restarts on the next PR. NEXT: {next_step(cfg, det, item['owner'])}"
         ),
