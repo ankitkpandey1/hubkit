@@ -437,11 +437,10 @@ def alerts(cfg: dict, orders: Orders, now: float) -> list[dict]:
 
 def gate_lines(cfg: dict, now: float) -> list[str]:
     """Stop-gate reasons: overrun jobs that carry an estimate on record and are not addressed."""
-    return [
-        "hubkit OVERRUN: " + line(j, now)
-        for j in jobs(cfg, Orders(cfg), now)
-        if j["over"] and j["gate"]
-    ]
+    over = [j for j in jobs(cfg, Orders(cfg), now) if j["over"] and j["gate"]]
+    if len(over) > 3:
+        return [f"hubkit OVERRUN: {len(over)} jobs past their estimate: {', '.join(j['id'] for j in over)} (hubkit status)"]
+    return ["hubkit OVERRUN: " + line(j, now) for j in over]
 
 
 def block_lines(st_jobs: list[dict], now: float) -> list[str]:

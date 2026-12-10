@@ -979,6 +979,10 @@ def prompt_lines(cfg: dict, now: float) -> list[str]:
         )
     from . import reviewreport
 
+    if len(out) > 3:  # one line for the rest: a list of owners pushes the rest of the block out
+        late = [i for its in by_owner.values() for i in its]
+        tag = "OVERDUE" if any(overdue(cfg, i, now) is not None for i in late) else "STALLED"
+        out = [f"hubkit {tag}: {len(late)} items of {len(by_owner)} owners: {', '.join(i['id'] for i in late)} (hubkit status)"]
     return [*out, *reviewreport.prompt_lines(items(cfg))]
 
 

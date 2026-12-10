@@ -166,9 +166,9 @@ def blocker_reasons(cfg: dict, last: str, now: float) -> list[str]:
         if why:
             out.append(f"hubkit BLOCKER: {why}. NEXT: start the fix now on a free owner, record it: hubkit order block {o['id']} --on \"..\" "
                        f"--fix \"<action running>\" --holder <who>; when it ran: hubkit order result {o['id']} --note \"<what came of it>\"")
-        if orders.stoploss_pending(o):
-            out.append(f"hubkit STOP-LOSS: {o['id']} was chased past the limit and no result is recorded since. A reply is not a result. "
-                       f"NEXT: do the blocking step, then: hubkit order result {o['id']} --note \"<what you did, what came of it>\"")
+    if chased := [o["id"] for o in live if orders.stoploss_pending(o)]:
+        out.append(f"hubkit STOP-LOSS: {len(chased)} orders chased past limit: {', '.join(chased)} (hubkit order ls). A reply is not a result. "
+                   "NEXT: hubkit order result <id> --note \"..\", or hubkit order close <id> --why \"..\"")
     claim = blocked_claim(cfg, last) if live else None
     if claim and not any((o.get("blocker") or {}).get("fix") for o in live):
         out.append(f"hubkit: your message says work is blocked ({claim!r}) but no order has a fix on record. Solve it, do not report it. "

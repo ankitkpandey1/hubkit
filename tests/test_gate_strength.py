@@ -1,7 +1,7 @@
 """Adaptive Stop-gate strength (false alarms downgrade a check, a correction restores it), urgent orders held by asking,
 report form, and stated rules. The gate runs for real through the stop and prompt hooks; nothing is stubbed."""
 
-from test_hubkit import HOTFIX, stop
+from test_hubkit import HOTFIX, forget_last_block, stop
 
 UTC_SAID = "The deploy landed at 14:32 UTC."
 
@@ -12,6 +12,7 @@ def berlin(env, extra=""):
 
 
 def last(env, text):
+    forget_last_block(env)  # each call is its own turn: the same reason as the last block would pass
     return stop(env, last_assistant_message=text)
 
 

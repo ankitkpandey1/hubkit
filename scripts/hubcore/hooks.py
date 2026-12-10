@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -31,7 +32,7 @@ from . import (
     store,
     tasks,
 )
-from .orders import Orders, _word_re, hook_intake
+from .orders import ORDER_LINES_SEEN, Orders, _word_re, hook_intake
 from .redact import redact
 from .status import read_status, render_block
 
@@ -168,6 +169,8 @@ def hook_session(cfg: dict, payload: dict) -> str:
     sd = store.state(cfg)
     store.touch_seen(sd, "session")
     store.write_atomic(sd / RELOAD_MARK, str(time.time()))
+    for seen in (STOP_SEEN, ORDER_LINES_SEEN):
+        (sd / seen).unlink(missing_ok=True)  # a new or compacted context has been shown none of it: the next stop and prompt show it all
     return "\n".join([rebound + render_block(cfg, Orders(cfg), read_status(cfg)), *watch_lines(cfg)])
 
 
@@ -440,6 +443,30 @@ def queue_warning(cfg: dict, item: dict) -> str:
             "An urgent step never waits in a busy agent's queue. NEXT: send it to a free owner now")
 
 
+STOP_SEEN = "stop-last-block.json"  # the reason keys of the last Stop block: a repeat is not shown again
+
+
+def _reason_key(reason: str) -> str:
+    """Identity of a stop reason: a minute counter ("5 min", "8332m") does not make a new one."""
+    return hashlib.sha1(re.sub(r"\b\d+ ?(?:min|m|h)\b", "#", reason).encode()).hexdigest()[:12]
+
+
+def new_stop_reasons(sd: Path, reasons: list[str]) -> list[str]:
+    """The reasons the last block did not show, then one `N unchanged: hubkit status` line. Empty when this is the same
+    set (the stop passes) or nothing in it is new. The keys of this set are saved as the last block."""
+    keys = [_reason_key(r) for r in reasons]
+    digest = hashlib.sha1("".join(sorted(keys)).encode()).hexdigest()
+    try:
+        last = json.loads((sd / STOP_SEEN).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        last = {}
+    store.write_atomic(sd / STOP_SEEN, json.dumps({"hash": digest, "keys": keys}))
+    if last.get("hash") == digest:
+        return []
+    new = [r for r, k in zip(reasons, keys, strict=True) if k not in last.get("keys", [])]
+    return [*new, f"{len(reasons) - len(new)} unchanged: hubkit status"] if new and len(new) < len(reasons) else new
+
+
 def hook_stop(cfg: dict, payload: dict) -> str:
     """Block the turn end (JSON decision, which reaches the model; plain Stop stdout does not) while the hub owes
     something: arm the watch, chase a stalled item, back a verdict, or justify a question. Once per stop:
@@ -453,9 +480,13 @@ def hook_stop(cfg: dict, payload: dict) -> str:
     reasons = [r for r in [reload_line(cfg)] if r]
     reasons += gate.stop_reasons(cfg, last, transcript=payload.get("transcript_path"), cwd=payload.get("cwd"))
     if not reasons:
+        (sd / STOP_SEEN).unlink(missing_ok=True)  # a reason that comes back after a clean stop blocks again
         if let := tasks.take_let_through(cfg):
             store.append_row(sd / "stop-guard.jsonl", {"blocked": False, "let_through": [store.safe(r, 300) for r in let]})
             return json.dumps({"systemMessage": "hubkit: the turn ends with tasks still open (the stop gate blocked twice for each reason this turn): " + "; ".join(r[:160] for r in let[:4])})
+        return ""
+    reasons = new_stop_reasons(sd, reasons)
+    if not reasons:
         return ""
     store.append_row(sd / "stop-guard.jsonl", {"blocked": True, "reasons": [store.safe(r, 300) for r in reasons]})
     return json.dumps({"decision": "block", "reason": "\n".join(reasons)})

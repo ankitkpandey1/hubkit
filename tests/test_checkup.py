@@ -198,5 +198,5 @@ def test_a_review_ask_stays_in_the_status_head_under_thirty_routed_lines(env):
         route(env, f"peer-{n}")
     (env.state / "mep_watch.out").write_text(REVIEW_LINE)
     env.run("tick", "--no-notify")
-    head = env.run("status").stdout
+    head = env.hook("session", {"session_id": "sess-hub", "source": "startup"}).stdout  # `hubkit status` prints the whole block; the session hook caps it
     assert "REVIEW ASK" in head and "more lines cut" in head
