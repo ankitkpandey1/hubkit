@@ -248,16 +248,9 @@ def task_intake(cfg: dict, text: str, now: float) -> list[str]:
 
 
 def task_lead_lines(cfg: dict, now: float) -> list[str]:
-    """One line per task with no worker yet: first in the prompt and stop hooks, with the one NEXT."""
-    out = []
-    for i in task_lead_items(cfg):
-        dw = (i.get("done_when") and i["done_when"] + (f" (his one done-when covers all {i['done_when_shared']} tasks of that prompt)" if i.get("done_when_shared") else "")) or f'NOT SET (it closes only on his word, or set one: hubkit work criterion {i["id"]} --done-when "..")'
-        out.append(
-            f"hubkit TASK {i['id']} ({NOT_AN_ORDER}): he gave this task: \"{i['title'][:120]}\" (first {int((now - float(i['added'])) / 60)} min ago), "
-            f"no worker yet. It is priority: first in every list, never queued behind other work, open until he marks it finished or its done-when is proven. "
-            f"Done when: {dw}. NEXT: brief a free owner naming {i['id']} now (the hook records the worker), or hubkit work assign {i['id']} --owner <who>"
-        )
-    return out
+    """One line for the tasks with no worker yet: first in the prompt and stop hooks."""
+    ids = [i["id"] for i in task_lead_items(cfg)]
+    return [f"hubkit TASK ({NOT_AN_ORDER}): {len(ids)} open tasks, no worker yet: {', '.join(ids)} (hubkit tasks). NEXT: brief a free owner naming each id now (the hook records the worker)"] if ids else []
 
 
 # ---- his words on tasks: hold, resume, finished ----
@@ -730,7 +723,8 @@ def gate_reasons(cfg: dict, now: float) -> list[str]:
     open_ = open_tasks(cfg)
     if not open_:
         return []
-    reasons = [f"hubkit TASK OPEN: {line}" for t in open_ if (line := task_cover(cfg, t, now))]
+    uncovered = [t["id"] for t in open_ if task_cover(cfg, t, now)]
+    reasons = [f"hubkit TASK OPEN: {len(uncovered)} open tasks: {', '.join(uncovered)} (hubkit tasks)"] if uncovered else []
     block, let = _limit_repeats(cfg, reasons)
     store.write_atomic(store.state(cfg) / "task-letthrough.json", json.dumps(let))
     return block
@@ -801,13 +795,22 @@ def check_done(cfg: dict, now: float | None = None) -> str:
     return f"task check recorded for {len(late)} task(s); next due in {int(task_interval_min(cfg))} min"
 
 
+def _shown_criterion(task: dict, shown: str) -> str:
+    """The done-when as shown to the hub: marked when the hub wrote it, or when one of his covers all tasks of a prompt."""
+    if task.get("done_when") and task.get("done_when_by") == "hub":
+        shown += " [written by the hub, he has not seen it]"
+    if task.get("done_when_shared"):
+        shown += f" (his one done-when covers all {task['done_when_shared']} tasks of that prompt)"
+    return shown
+
+
 def render(cfg: dict, now: float | None = None) -> list[str]:
     """Every open task, first the ones with no worker: state, who holds it, the done-when and the nudge."""
     now = now or time.time()
     rows = task_rows(cfg, now)
     out = [f"tasks: {len(rows)} open; checked every {int(task_interval_min(cfg))} min; hubkit sends nothing, you do"]
     for r in sorted(rows, key=lambda r: r["state"] != NOWORKER):
-        out.append(f"  {r['id']:<6} {r['who'][:22]:<22} {r['state']:<28} {r['item']} | {r['why']} | done-when: {r['done_when']}")
+        out.append(f"  {r['id']:<6} {r['who'][:22]:<22} {r['state']:<28} {r['item']} | {r['why']} | done-when: {_shown_criterion(r['task_item'], r['done_when'])}")
         nxt = task_nudge(r["task_item"], r["state"])
         if nxt:
             out.append(f"         NEXT: {nxt}")
@@ -815,13 +818,6 @@ def render(cfg: dict, now: float | None = None) -> list[str]:
 
 
 def block_lines(cfg: dict, tasks: list[dict], now: float) -> list[str]:
-    """Status block: tasks first, with the criterion, who holds each (or that nobody does) and its check clock."""
-    out = []
-    for i in tasks:
-        who = ", ".join(w["name"] for w in i.get("workers", [])) or "NO WORKER"
-        crit = i.get("done_when") or "NOT SET (closes only on his word)"
-        if i.get("done_when") and i.get("done_when_by") == "hub":
-            crit += " [written by the hub, he has not seen it]"
-        tail = " | HELD by his word" if i.get("held") else f" | check every {int(interval_of(cfg, i))} min"
-        out.append(f"task: {i['id']} {i['title'][:80]} | done-when: {crit} | workers: {who}{tail}" + (" | BLOCKED: " + i["blocker"]["on"][:40] if i.get("blocker") else ""))
-    return out
+    """Status block: the count of open tasks (and how many he holds); `hubkit tasks` lists each."""
+    held = sum(1 for i in tasks if i.get("held"))
+    return [f"tasks: {len(tasks)} open" + (f", {held} HELD by his word" if held else "") + " (hubkit tasks)"] if tasks else []

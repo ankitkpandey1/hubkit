@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import glob
 import hashlib
+import json
 import os
 import re
 import time
@@ -662,10 +663,25 @@ def hook_intake(orders: Orders, text: str, now: float | None = None) -> list[str
                         "order status line and the exact blocking step, then act on it. The Stop gate stays shut until "
                         f"you record a result: hubkit order result {o['id']} --note \"<what you did, what came of it>\""
                     )
-    for o in orders.live():
-        lines.append("hubkit: " + orders.status_line(o, now))
+    lines += changed_status_lines(orders, now)
     lines += overdue_lines(orders, now)
     return lines[:8]
+
+
+ORDER_LINES_SEEN = "order-lines-seen.json"  # id -> what the last prompt showed of each live order
+
+
+def changed_status_lines(orders: Orders, now: float) -> list[str]:
+    """Status lines of the live orders whose state, chases, blocker, moves or results changed since the last prompt."""
+    path = orders.sd / ORDER_LINES_SEEN
+    live = orders.live()
+    sig = {o["id"]: [o["state"], o["chases"], bool(o["blocker"]), len(o["moves"]), len(o["results"])] for o in live}
+    try:
+        seen = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        seen = {}
+    store.write_json_atomic(path, sig)
+    return ["hubkit: " + orders.status_line(o, now) for o in live if seen.get(o["id"]) != sig[o["id"]]]
 
 
 ORDER_ID = re.compile(r"\bO-\d{6}-[0-9a-f]{4}\b")

@@ -32,7 +32,7 @@ from . import (
     trust,
     watcher,
 )
-from .orders import Orders
+from .orders import LIVE_STATES, Orders
 from .redact import count_hits_text
 
 
@@ -95,6 +95,11 @@ def cmd_order(a, cfg: dict) -> int:
         o.resume(a.id)
     elif act == "cancel":
         o.cancel(a.id, a.quote)
+    elif act == "close" and a.why:
+        if o.get(a.id)["state"] not in LIVE_STATES:
+            raise store.Refused(f"{a.id} is not live: nothing to close")
+        o.expire(a.id, a.why)  # a stale order that no evidence can close
+        print(f"{a.id} closed: {a.why}")
     elif act == "close":
         print(o.close(a.id, kv(a.evidence)))
     elif act == "metrics":
@@ -426,6 +431,7 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--fix", default="", help="block: the action running now to clear it")
     o.add_argument("--holder", default="", help="block: who runs the fix")
     o.add_argument("--evidence", action="append", default=[], help="name=value (value 'file:<path>' is checked)")
+    o.add_argument("--why", default="", help="close: close a stale order without evidence, with the reason")
     o.add_argument("--day")
     o.add_argument("--unconfirmed", action="store_true")
     o.add_argument("--estimate", type=int, help="move: minutes this order should take (default: the usual time)")
@@ -605,7 +611,7 @@ def main(argv: list[str] | None = None) -> int:
             return status.watch(cfg, a.interval, a.max_cycles)
         elif a.cmd == "status":
             st_ = status.write_status(cfg)
-            print(json.dumps(st_, indent=1) if a.json else status.render_block(cfg, Orders(cfg), st_))
+            print(json.dumps(st_, indent=1) if a.json else status.render_block(cfg, Orders(cfg), st_, full=True))
         elif a.cmd == "find":
             print("\n".join(ledger.find(cfg, a.word, a.since)))
         elif a.cmd == "digest":

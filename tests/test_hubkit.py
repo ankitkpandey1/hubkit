@@ -160,7 +160,7 @@ def test_dont_wait_merge_now_keeps_clock_and_pr_ref_is_not_a_chase(env):
     env.bind()
     env.prompt(HOTFIX)
     r = env.prompt("don't wait, merge the hotfix now")
-    assert "held" not in r.stdout and "[open]" in r.stdout
+    assert "held" not in r.stdout and "[open]" in env.run("order", "ls").stdout  # an unchanged order's line is not repeated at each prompt
     r = env.prompt("hotfix PR 12 merge it")
     assert "chase recorded" not in r.stdout and "ref PR 12 added" in r.stdout
     assert json.loads(env.run("order", "metrics").stdout)["chases"] == 0
@@ -477,8 +477,9 @@ def test_session_start_compact_block(env):
     r = env.hook("session", {"session_id": "sess-hub", "source": "compact"})
     out = r.stdout
     assert "W2 ship the thing" in out and "active: W3 review lane" in out  # W1 is the priority item his "asap" opened
-    assert "open orders: 1" in out and "kind" not in "" and "hotfix" in out
-    assert "demo-class: do it right" in out
+    full = env.run("status").stdout  # the session block is capped at 10 lines; `hubkit status` prints it all
+    assert "open orders: 1" in full and "kind" not in "" and "hotfix" in full
+    assert "demo-class: do it right" in full
     assert len(out.splitlines()) < 30
     # stale status is labelled
     st = env.state / "status.json"
@@ -1362,6 +1363,11 @@ def start_watch(env, interval="30"):
 STOP = {"hook_event_name": "Stop", "session_id": "sess-hub", "last_assistant_message": "Routed it."}
 
 
+def forget_last_block(env):
+    """The next stop shows its reasons as new: the Stop hook passes a set it just blocked on."""
+    (env.state / "stop-last-block.json").unlink(missing_ok=True)
+
+
 def stop(env, **extra):
     r = env.hook("stop", {**STOP, **extra})
     assert r.returncode == 0
@@ -1984,6 +1990,7 @@ def test_the_stop_gate_accepts_a_comment_at_the_head_on_the_hub_users_own_pr_onl
     said = "#101 is approved, merge it."
     assert verdict_blocked(stop(env, last_assistant_message=said))  # not the hub user's PR: today's rule
     user_login(env, "someone-else")
+    forget_last_block(env)
     assert verdict_blocked(stop(env, last_assistant_message=said))
     user_login(env, "pr-author")
     assert not verdict_blocked(stop(env, last_assistant_message=said))
@@ -2057,6 +2064,7 @@ def test_awaiting_wording_is_not_a_verdict_but_a_real_verdict_is_still_blocked(e
         assert not verdict_blocked(stop(env, last_assistant_message=ok)), ok
     for bad in ["#101 is approved, merge it.", "The verdict on #101: changes requested.", "Review is done for #101.",
                 "#101 is approved, not yet merged.", "#101 approved, until the head moves", "Review of #101 is done; still need to merge."]:
+        forget_last_block(env)  # the same reason as the last block passes; each message here is its own turn
         assert verdict_blocked(stop(env, last_assistant_message=bad)), bad
 
 
@@ -2246,7 +2254,7 @@ def test_stop_blocks_until_the_hub_skill_is_loaded_after_session_start(env):
     assert out["decision"] == "block" and RELOAD in out["reason"]
     assert RELOAD in env.prompt("what is the status").stdout  # the prompt hook says it too
     env.hook("skill", skill_payload(skill="other"))  # another skill does not clear it
-    assert "block" in env.hook("stop", stop_payload()).stdout
+    assert env.hook("stop", stop_payload()).stdout == ""  # the same reason as the block above: shown once, not again
     r = env.hook("skill", skill_payload())
     assert r.returncode == 0 and r.stdout == ""
     assert env.hook("stop", stop_payload()).stdout == ""

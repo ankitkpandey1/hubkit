@@ -88,7 +88,7 @@ def test_after_a_stop_loss_only_a_recorded_result_lets_the_turn_end(env):
     assert "STOP-LOSS" in out and f"hubkit order result {oid}" in out
     assert "A reply is not a result" in stop(env, last_assistant_message="Replying with the status line.")["reason"]
     env.run("order", "move", oid, "--note", "a note is not a result")
-    assert "A reply is not a result" in stop(env)["reason"]
+    assert stop(env) is None  # the same reasons as the block above: shown once, not again
     env.run("order", "result", oid, "--note", "ran the blocking step, it passed")
     assert "A reply is not a result" not in (stop(env) or {}).get("reason", "")
 

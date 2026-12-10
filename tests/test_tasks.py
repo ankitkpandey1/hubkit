@@ -72,7 +72,7 @@ def test_a_tasks_prompt_opens_one_priority_item_per_task_and_leads(env):
     out = env.prompt("tasks: 1. fix the login bug 2. update the docs 3. rotate the staging key").stdout
     assert titles(env) == ["fix the login bug", "update the docs", "rotate the staging key"]
     assert all(i["kind"] == "priority" and i["task"] and i["lead"] for i in tasks(env))
-    assert [x.split()[2] for x in out.splitlines()[:3]] == ["W1", "W2", "W3"] and out.startswith("hubkit TASK W1")
+    assert out.startswith("hubkit TASK") and "3 open tasks, no worker yet: W1, W2, W3" in out
     assert "NOT an order" in out and "authorises no merge, release, deploy or message" in out
     assert not [o for o in env.rows("orders.jsonl") if o.get("op") == "open"]
 
@@ -315,10 +315,10 @@ def test_an_agent_brief_records_the_agent_id(env):
 def test_work_assign_records_a_worker_and_a_task_without_one_says_so(env):
     strict(env)
     give(env)
-    assert "NO WORKER" in env.run("status").stdout and "NO WORKER" in env.run("tasks").stdout
+    assert "NO WORKER" in env.run("tasks").stdout
     assert env.run("work", "assign", "W1", "--owner", "peer-a").returncode == 0
-    out = env.run("status").stdout
-    assert "workers: peer-a" in out and "NO WORKER" not in out
+    out = env.run("tasks").stdout
+    assert "peer-a" in out and "NO WORKER" not in out
     assert env.run("work", "assign", "W9", "--owner", "x").returncode == 4
 
 
@@ -409,7 +409,8 @@ def test_an_open_task_with_no_worker_blocks_the_stop(env):
     strict(env)
     give(env)
     b = stop(env)
-    assert b["decision"] == "block" and "TASK OPEN: W1" in b["reason"] and "NO WORKER" not in b["reason"] and "no agent or peer holds it" in b["reason"]
+    assert b["decision"] == "block" and "TASK OPEN: 1 open tasks: W1" in b["reason"] and "NO WORKER" not in b["reason"]
+    assert "no agent or peer holds it" in env.run("tasks").stdout
 
 
 def test_a_live_worker_inside_its_eta_and_a_running_watch_let_the_stop_pass(env):
@@ -427,10 +428,9 @@ def test_a_worker_past_its_eta_or_not_live_blocks(env):
     live_worker(env)
     start_watch(env)
     age(env, 40, "added", "checked")  # past the 30 min default ETA from when it took the task
-    assert "past its ETA" in stop(env)["reason"]
+    assert "TASK OPEN" in stop(env)["reason"] and "past its ETA" in env.run("tasks").stdout
     env.run("work", "assign", "W1", "--owner", "gone-peer")
-    r = stop(env)
-    assert "TASK OPEN" in r["reason"]
+    assert "not live" in env.run("tasks").stdout  # the stop reason is the same one-line count, shown once
 
 
 def test_a_task_waiting_on_an_ask_item_naming_it_passes(env):
@@ -457,7 +457,7 @@ def test_the_gate_blocks_twice_for_the_same_reason_then_lets_the_turn_end_with_a
     strict(env)
     give(env)
     start_watch(env)
-    assert stop(env)["decision"] == "block" and stop(env)["decision"] == "block"
+    assert stop(env)["decision"] == "block" and stop(env) is None  # the same reason is shown once, then passes
     r = stop(env)
     assert "decision" not in r and "tasks still open" in r["systemMessage"] and "W1" in r["systemMessage"]
     env.prompt("how is the weather")  # a new turn: blocks again
@@ -518,7 +518,7 @@ def test_a_task_leads_the_status_block_before_other_priority_items(env):
     env.run("work", "add", "--kind", "priority", "--title", "an older priority")
     env.prompt("task: fix the login bug")
     lines = env.run("status").stdout.splitlines()
-    assert next(x for x in lines if x.startswith("task:") or x.startswith("priority:")).startswith("task: W2")
+    assert next(x for x in lines if x.startswith("tasks:") or x.startswith("priority:")).startswith("tasks: 1 open")
     assert env.run("work", "ls").stdout.splitlines()[0].startswith("W2 [task]")
 
 
@@ -617,7 +617,7 @@ def test_a_done_when_after_a_semicolon_covers_every_task_of_the_line_and_says_so
     strict(env)
     out = give(env, "tasks: 1. fix the login bug 2. update the docs; done when the report file exists")
     assert [t["done_when"] for t in out] == ["the report file exists"] * 2
-    assert "covers all 2 tasks" in env.prompt("hello").stdout
+    assert "covers all 2 tasks" in env.run("tasks").stdout
 
 
 def test_a_done_when_inside_one_task_belongs_to_that_task_only(env):
@@ -638,7 +638,7 @@ def test_a_criterion_the_hub_wrote_is_marked_as_not_his(env):
     strict(env)
     give(env, "tasks: 1. fix the login bug 2. update the docs done when the page is live")
     env.run("work", "criterion", "W1", "--done-when", "the report exists")
-    out = env.run("status").stdout
+    out = env.run("tasks").stdout
     assert "the report exists [written by the hub" in out and "the page is live [written" not in out
 
 

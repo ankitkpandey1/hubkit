@@ -20,7 +20,7 @@ from .redact import redact
 VERSION = 1
 WORK_KINDS = ("active", "tracked", "priority", "routed", "ask", "reply")
 STALE_MIN = 15
-MAX_BLOCK_LINES = 25
+MAX_BLOCK_LINES = 10
 
 
 # ---- live work file: only live items; finished items move to archive_<day> ----
@@ -311,7 +311,7 @@ def read_status(cfg: dict) -> dict | None:
         return None
 
 
-def render_block(cfg: dict, orders: Orders, st: dict | None, now: float | None = None) -> str:
+def render_block(cfg: dict, orders: Orders, st: dict | None, now: float | None = None, full: bool = False) -> str:
     """The text block printed at session start and with each prompt."""
     now = now or time.time()
     out = [f"hubkit: you are the {cfg['hub']['name']} session for {cfg['user']['name']}. "
@@ -376,7 +376,7 @@ def render_block(cfg: dict, orders: Orders, st: dict | None, now: float | None =
     out.append(f"open orders: {len(live)}")
     out += ["  " + orders.status_line(o, now) + f' | asked: "{o["quote"][:100]}"' for o in live]
     cap = MAX_BLOCK_LINES
-    if len(out) > cap:
+    if len(out) > cap and not full:
         out = out[: cap - 1] + [f"... {len(out) - cap + 1} more lines cut; run hubkit status"]
     return "\n".join(out)
 
